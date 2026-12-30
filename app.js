@@ -7,6 +7,17 @@ let reviewDelay = 0, reviewFailures = 0, reviewMessage = '';
 function render(){if(local&&state.colabStatus&&!token)$('cloud').textContent=state.colabStatus;const done=state.papers.filter(p=>p.reviewed);
  const counts = Research.reviewCounts(state);
  $('reviewStatus').textContent = '已複核 '+counts.done+' 篇 · 證據不足 '+counts.insufficient+' 篇 · 等待複核 '+counts.pending+' 篇。'+(local?'線上研究站可自動複核。':reviewMessage);
+ if(location.hash==='#/review'){
+   const articles=state.papers.filter(p=>p.evidence).map(p=>{
+     const item=document.createElement('article'), link=document.createElement('a');
+     link.textContent=p.title; link.href='https://pubmed.ncbi.nlm.nih.gov/'+p.id+'/';
+     const note=document.createElement('p');note.textContent=[p.evidence.provider||'來源檢查',p.evidence.category,p.evidence.note].join(' · ');
+     item.append(link,note);
+     if(p.evidence.quote){const quote=document.createElement('blockquote');quote.textContent=p.evidence.quote;item.append(quote)}
+     return item;
+   });
+   $('reviewResults').replaceChildren(...articles);
+ }
  $('total').textContent=state.papers.length;$('done').textContent=done.length;$('pending').textContent=state.papers.length-done.length;$('bar').max=state.papers.length||1;$('bar').value=done.length;$('pause').textContent=state.paused?'繼續研究':'暫停研究';$('network').textContent=navigator.onLine?'網路已連線':'離線模式';$('mode').textContent=local?'本機背景執行器':'瀏覽器工作區';$('welcome').textContent=(state.paused?'研究已暫停。':'自動研究中。')+(state.updated?'最近紀錄 '+new Date(state.updated).toLocaleString():'已載入初始臨床試驗文獻。');$('topics').replaceChildren(...Research.tracks.map(t=>{const a=document.createElement('article');a.textContent=t+'　'+done.filter(p=>p.track===t).length+' 篇';return a}));$('msg').textContent=notice||state.events[0]?.msg||'等待第一批處理';$('report').textContent=Research.report(state);
  let q=$('filter').value.trim().toLowerCase(),rows=state.papers.filter(p=>[p.id,p.title,p.track].join(' ').toLowerCase().includes(q));$('papers').replaceChildren(...rows.slice(0,limit).map(p=>{const a=document.createElement('article'),link=document.createElement('a'),small=document.createElement('small');link.textContent=p.title;link.href='https://pubmed.ncbi.nlm.nih.gov/'+p.id+'/';link.target='_blank';link.rel='noopener noreferrer';small.textContent=[p.year,'PMID '+p.id,p.track||'待分類',p.endpoint,p.duration,...(p.signals||[])].filter(Boolean).join(' · ');a.append(link,small);if(p.evidence){const e=document.createElement('p');e.textContent=Research.reviewLine(p);a.append(e)}return a}));if(!rows.length)$('papers').textContent='沒有符合的文獻';$('more').hidden=rows.length<=limit}
 async function api(action,body){let r=await fetch('/api/'+action,{method:body?'POST':'GET',headers:body?{'Content-Type':'application/json'}:{},body:body&&JSON.stringify(body),cache:'no-store'});if(!r.ok)throw Error('本機服務 HTTP '+r.status);return r.json()}

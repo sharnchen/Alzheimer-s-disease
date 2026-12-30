@@ -16,7 +16,8 @@ const files={'/':'index.html','/index.html':'index.html','/gemini-review.js':'ge
 const origin='http://127.0.0.1:8776';
 const server=http.createServer(async(req,res)=>{try{
  if(req.headers.host!=='127.0.0.1:8776'){res.writeHead(403).end();return}
- if(req.method==='GET'&&Object.hasOwn(files,req.url)){const name=files[req.url];if(name.endsWith('.zip')&&!fs.existsSync(path.join(__dirname,name))){res.writeHead(404).end('Offline version already installed');return}res.setHeader('Content-Type',name.endsWith('.js')?'application/javascript':name.endsWith('.zip')?'application/zip':'text/html;charset=utf-8');fs.createReadStream(path.join(__dirname,name)).pipe(res);return}
+ const pathname=req.url.split('?')[0];
+ if(req.method==='GET'&&Object.hasOwn(files,pathname)){const name=files[pathname];if(name.endsWith('.zip')&&!fs.existsSync(path.join(__dirname,name))){res.writeHead(404).end('Offline version already installed');return}res.setHeader('Content-Type',name.endsWith('.js')?'application/javascript':name.endsWith('.zip')?'application/zip':'text/html;charset=utf-8');fs.createReadStream(path.join(__dirname,name)).pipe(res);return}
  res.setHeader('Content-Type','application/json');res.setHeader('Cache-Control','no-store');if(req.method==='GET'&&req.url==='/api/state'){res.end(JSON.stringify(state));return}
  if(req.method!=='POST'||req.headers.origin!==origin||req.headers['content-type']!=='application/json'){res.writeHead(403).end();return}
  let body='';for await(const b of req){body+=b;if(body.length>16384){res.writeHead(413).end();return}}const v=JSON.parse(body);
