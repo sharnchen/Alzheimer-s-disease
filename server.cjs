@@ -12,7 +12,7 @@ async function tick(){if(busy||state.paused)return;busy=true;try{
  if(state.paused)return;rows??=batch.map(Research.analyze);const byId=new Map(rows.map(p=>[p.id,p]));state.papers=state.papers.map(p=>byId.get(p.id)||p);Research.log(state,executor+' 完成 '+rows.length+' 篇題名分類');save()}
  if(requested||Date.now()>Math.max(retry,state.last+21600000)){requested=false;await Research.collect(state);save()}
  }catch(e){retry=Date.now()+300000;Research.log(state,'等待重試：'+e.message);save()}finally{busy=false}}
-const files={'/':'index.html','/index.html':'index.html','/app.js':'app.js','/engine.js':'engine.js','/colab.js':'colab.js','/Alzheimer-Research-Offline.zip':'Alzheimer-Research-Offline.zip'};
+const files={'/':'index.html','/index.html':'index.html','/gemini-review.js':'gemini-review.js','/app.js':'app.js','/engine.js':'engine.js','/colab.js':'colab.js','/Alzheimer-Research-Offline.zip':'Alzheimer-Research-Offline.zip'};
 const origin='http://127.0.0.1:8776';
 const server=http.createServer(async(req,res)=>{try{
  if(req.headers.host!=='127.0.0.1:8776'){res.writeHead(403).end();return}

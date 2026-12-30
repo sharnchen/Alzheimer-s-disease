@@ -14,6 +14,16 @@ function analyze(p){const i=keywords.findIndex(r=>r.test(p.title));return {...p,
 function log(s,msg){s.events.unshift({at:Date.now(),msg});s.events.length=Math.min(s.events.length,40);s.updated=Date.now()}
 function merge(s,items){let seen=new Set(s.papers.map(p=>p.id));for(const p of items){if(!seen.has(p.id)&&s.papers.length<1200){s.papers.push(p);seen.add(p.id)}}}
 async function collect(s,fetcher=fetch){let i=s.next||0;const q='SRC:MED AND TITLE_ABS:Alzheimer* AND PUB_TYPE:"Clinical Trial" AND '+queries[i]+' sort_date:y';const u='https://www.ebi.ac.uk/europepmc/webservices/rest/search?'+new URLSearchParams({query:q,format:'json',pageSize:'25',resultType:'core'});const r=await fetcher(u,{signal:AbortSignal.timeout(18000)});if(!r.ok)throw Error('Europe PMC HTTP '+r.status);const rows=(await r.json()).resultList?.result;if(!Array.isArray(rows))throw Error('Europe PMC 回傳格式錯誤');const before=s.papers.length;merge(s,rows.filter(x=>/^\d+$/.test(x.pmid)&&x.title).map(x=>({id:x.pmid,title:x.title,year:x.pubYear||'',kind:(x.pubTypeList?.pubType||[]).join('、'),signals:signals(x.abstractText),origin:'Europe PMC'})));s.next=(i+1)%queries.length;s.last=Date.now();log(s,tracks[i]+'檢索完成，新增 '+(s.papers.length-before)+' 篇')}
-function report(s){const done=s.papers.filter(p=>p.reviewed);return ['# 阿茲海默症研究進度報告',new Date().toISOString(),'','已完成題名分類 '+done.length+' / '+s.papers.length+' 篇。','方法：以三組關鍵詞輪流檢索 Europe PMC 臨床試驗，每組取最近 25 筆，依 PMID 去重，再依題名分類。','限制：題名標記須由研究者複核。未進行全文偏倚評估、療效統合分析或治癒判定。','',...tracks.flatMap(t=>['## '+t,...done.filter(p=>p.track===t).map(p=>'- '+p.title+' ('+p.year+') https://pubmed.ncbi.nlm.nih.gov/'+p.id+'/'+(p.endpoint?' ｜主要終點 '+p.endpoint+'，追蹤 '+p.duration:'')+(p.signals?.length?' ｜摘要提及 '+p.signals.join('、'):'')),'']),'## 待辦','待分類 '+(s.papers.length-done.length)+' 篇。下一步核對試驗族群、主要終點、安全性與追蹤期。','','## 最近活動',...s.events.slice(0,10).map(e=>new Date(e.at).toISOString()+' '+e.msg)].join('\n')}
-root.Research={fresh,analyze,collect,merge,report,log,tracks};
+function reviewCounts(s){
+ const ready=s.papers.filter(p=>p.reviewed);
+ const done=ready.filter(p=>p.evidence?.status==='done').length;
+ const insufficient=ready.filter(p=>p.evidence?.status==='insufficient').length;
+ return {done,insufficient,pending:ready.length-done-insufficient};
+}
+function reviewLine(p){
+ const e=p.evidence;
+ return [e.provider||'來源檢查', e.category, e.note, e.quote?'「'+e.quote+'」':''].filter(Boolean).join(' · ');
+}
+function report(s){const done=s.papers.filter(p=>p.reviewed);return ['# 阿茲海默症研究進度報告',new Date().toISOString(),'','已完成題名分類 '+done.length+' / '+s.papers.length+' 篇。','方法：以三組關鍵詞輪流檢索 Europe PMC 臨床試驗，每組取最近 25 筆，依 PMID 去重，再依題名分類。','限制：題名標記須由研究者複核。未進行全文偏倚評估、療效統合分析或治癒判定。','',...tracks.flatMap(t=>['## '+t,...done.filter(p=>p.track===t).map(p=>'- '+p.title+' ('+p.year+') https://pubmed.ncbi.nlm.nih.gov/'+p.id+'/'+(p.endpoint?' ｜主要終點 '+p.endpoint+'，追蹤 '+p.duration:'')+(p.signals?.length?' ｜摘要提及 '+p.signals.join('、'):'')),'']),'## Gemini 摘要複核','已複核 '+reviewCounts(s).done+' 篇，證據不足 '+reviewCounts(s).insufficient+' 篇，等待複核 '+reviewCounts(s).pending+' 篇。',...done.filter(p=>p.evidence).map(p=>'- PMID '+p.id+' '+reviewLine(p)+' https://pubmed.ncbi.nlm.nih.gov/'+p.id+'/'),'','## 待辦','待分類 '+(s.papers.length-done.length)+' 篇。下一步核對試驗族群、主要終點、安全性與追蹤期。','','## 最近活動',...s.events.slice(0,10).map(e=>new Date(e.at).toISOString()+' '+e.msg)].join('\n')}
+root.Research={reviewCounts,reviewLine,fresh,analyze,collect,merge,report,log,tracks};
 })(globalThis);
