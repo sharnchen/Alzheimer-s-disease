@@ -48,9 +48,14 @@ const categories = ['治療介入試驗', '影像或診斷研究', '次級或延
 export default {
  async fetch(request,env) {
    const origin='https://sharnchen.github.io';
-   const headers={'Access-Control-Allow-Origin':origin,'Access-Control-Allow-Methods':'POST, OPTIONS','Access-Control-Allow-Headers':'Authorization, Content-Type','Cache-Control':'no-store'};
+   const headers={'Access-Control-Allow-Origin':origin,'Access-Control-Allow-Methods':'GET, POST, OPTIONS','Access-Control-Allow-Headers':'Authorization, Content-Type','Cache-Control':'no-store'};
    const send=(data,status=200)=>Response.json(data,{status,headers});
-   if(new URL(request.url).pathname!='/review')return send({error:'Not Found'},404);
+   const path=new URL(request.url).pathname;
+   if(path==='/state' && request.method==='GET'){
+     const {results}=await env.DB.prepare('SELECT version,data FROM research_version CROSS JOIN research_parts ORDER BY part').all();
+     return send({version:results[0].version,state:JSON.parse(results.map(r=>r.data).join(''))});
+   }
+   if(!['/state','/review'].includes(path))return send({error:'Not Found'},404);
    if(request.method==='OPTIONS')return new Response(null,{status:204,headers});
    if(request.method!=='POST')return send({error:'Method not allowed'},405);
    try {
@@ -61,6 +66,17 @@ export default {
      const user=await identity.json();
      if(!user.email_verified||user.email!==env.REVIEW_OWNER)return send({error:'僅限研究管理帳號送審'},403);
      const body=await request.json().catch(()=>null);
+     if(path==='/state'){
+       const state=body?.state;
+       if(!Array.isArray(state?.papers)||!Array.isArray(state.events)||typeof body.version!=='string')return send({error:'研究資料格式錯誤'},400);
+       const data=JSON.stringify(state), version=crypto.randomUUID(), db=env.DB;
+       const statements=[db.prepare('UPDATE research_version SET version=? WHERE id=1 AND version=?').bind(version,body.version),
+         db.prepare('DELETE FROM research_parts WHERE EXISTS (SELECT 1 FROM research_version WHERE version=?)').bind(version)];
+       const chunks=data.match(/[\s\S]{1,12000}/gu);
+       for(const [i,chunk] of chunks.entries())statements.push(db.prepare('INSERT INTO research_parts(part,data) SELECT ?,? WHERE EXISTS (SELECT 1 FROM research_version WHERE version=?)').bind(i,chunk,version));
+       const [change]=await db.batch(statements);
+       return change.meta.changes?send({version}):send({error:'另一裝置已更新，重新同步中'},409);
+     }
      if(typeof body?.pmid!=='string'||!/^\d{1,9}$/.test(body.pmid))return send({error:'PMID 格式錯誤'},400);
      const trace = crypto.randomUUID();
      const fields = {trace, pmid:body.pmid, ingress:request.cf?.colo || 'unknown', model:env.GEMINI_MODEL};
