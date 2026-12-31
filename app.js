@@ -50,7 +50,7 @@ async function api(action,body){let r=await fetch('/api/'+action,{method:body?'P
 async function work(force=false,flip=false){
  if(local){if(flip||force)await api('control',flip?{toggle:true}:{scan:true});state=await api('state');render();return}
  if(busy)return;busy=true;
- const run=async()=>{state=await read();if(!reviewSignedIn()){if(localStorage.getItem(K))reviewMessage='此裝置有舊進度，請登入一次以匯入 D1';if(flip||force)notice='請登入研究管理帳號以更新 D1';return}await importLegacy();if(flip){state.paused=!state.paused;await save()}if(state.paused)return;
+ const run=async()=>{state=await read();if(!reviewSignedIn()){if(localStorage.getItem(K))reviewMessage='此裝置有舊進度，請登入一次以匯入 D1';if(flip||force)notice='請登入研究管理帳號以更新 D1';return}await importLegacy();if(Research.addTcmScope(state))await save();if(flip){state.paused=!state.paused;await save()}if(state.paused)return;
  const batch=state.papers.filter(p=>!p.reviewed).slice(0,25);
  if(batch.length){let rows,runner='本機 CPU';const rt=localStorage.getItem('alz.runtime');if(token&&expiry>Date.now()&&info?.names.includes(rt)){try{rows=await Colab.classify(token,rt,batch);runner='Colab'}catch(e){notice='Colab：'+e.message+'，本次改用本機。'}}rows??=batch.map(Research.analyze);const map=new Map(rows.map(p=>[p.id,p]));state.papers=state.papers.map(p=>map.get(p.id)||p);Research.log(state,runner+' 完成 '+batch.length+' 篇題名分類');await save();render()}
  if(navigator.onLine&&(force||Date.now()>Math.max(retry,state.last+6*3600000))){try{await Research.collect(state);notice=''}catch(e){retry=Date.now()+300000;Research.log(state,'檢索等待重試：'+e.message)}await save()}};
