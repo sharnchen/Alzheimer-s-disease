@@ -4,7 +4,7 @@ let state=Research.fresh(), token='',expiry=0,info=null,busy=false,limit=12,noti
 function read(){const raw=localStorage.getItem(K);return raw?JSON.parse(raw):Research.fresh()}
 function save(){localStorage.setItem(K,JSON.stringify(state))}
 let reviewDelay = 0, reviewFailures = 0, reviewMessage = '';
-function render(){if(local&&state.colabStatus&&!token)$('cloud').textContent=state.colabStatus;const done=state.papers.filter(p=>p.reviewed);
+function render(){ $('reviewLogin').hidden=local||reviewSignedIn();if(local&&state.colabStatus&&!token)$('cloud').textContent=state.colabStatus;const done=state.papers.filter(p=>p.reviewed);
  const counts = Research.reviewCounts(state);
  $('reviewStatus').textContent = '已複核 '+counts.done+' 篇 · 證據不足 '+counts.insufficient+' 篇 · 等待複核 '+counts.pending+' 篇。'+(local?'線上研究站可自動複核。':reviewMessage);
  if(location.hash==='#/review'){
@@ -30,7 +30,7 @@ async function work(force=false,flip=false){
  if(navigator.onLine&&(force||Date.now()>Math.max(retry,state.last+6*3600000))){try{await Research.collect(state);notice=''}catch(e){retry=Date.now()+300000;Research.log(state,'檢索等待重試：'+e.message)}save()}};
  try{if(navigator.locks)await navigator.locks.request(K,run);else await run()}finally{busy=false;render()}}
 async function nextReview(){
- if(local || !navigator.onLine || Date.now()<reviewDelay || !navigator.locks)return;
+ if(!reviewSignedIn() || local || !navigator.onLine || Date.now()<reviewDelay || !navigator.locks)return;
  await navigator.locks.request(K+'.gemini',{ifAvailable:true},async lock=>{
    if(!lock || Date.now()<reviewDelay)return;
    const current=read();
@@ -40,8 +40,8 @@ async function nextReview(){
    if(!paper)return;
    reviewMessage='正在複核 PMID '+paper.id;render();
    let evidence, error;
-   try{evidence=await GeminiReview.review(paper);reviewFailures=0}
-   catch(e){error=e.message;reviewFailures++;reviewDelay=Date.now()+Math.min(3600000,60000*2**Math.min(reviewFailures-1,6))}
+   try{evidence=await GeminiReview.review(paper,reviewToken);reviewFailures=0}
+   catch(e){if(e.status===401||e.status===403){reviewToken='';reviewMessage=e.message;render();return}error=e.message;reviewFailures++;reviewDelay=Date.now()+Math.min(3600000,60000*2**Math.min(reviewFailures-1,6))}
    await navigator.locks.request(K,async()=>{
      state=read();const target=state.papers.find(p=>p.id===paper.id);
      if(!target||target.evidence)return;
@@ -56,7 +56,26 @@ function safe(fn){return async()=>{try{await fn()}catch(e){notice=e.message;rend
 async function probe(){if(!token||Date.now()>=expiry){$('cloud').textContent='Colab 尚待 Google 授權';return}
  try{info=await Colab.check(token);const choice=localStorage.getItem('alz.runtime')||'';$('runtime').replaceChildren(new Option('本機 CPU',''),...info.names.map(n=>new Option(n,n)));$('runtime').value=info.names.includes(choice)?choice:'';$('cloud').textContent='Colab 已回應 · '+info.eligible+' 種合資格規格 · '+info.names.length+' 個已配置 Runtime';if(local)await sendCloud()}catch(e){info=null;$('cloud').textContent=e.message+'，使用本機 CPU'}}
 async function sendCloud(){await api('cloud',{token,runtime:$('runtime').value,expiry})}
-async function login(silent=false){let id=$('client').value.trim();if(!id.endsWith('.apps.googleusercontent.com'))throw Error('請輸入有效的 Google OAuth 用戶端 ID');localStorage.setItem('alz.client',id);if(!globalThis.google?.accounts){await new Promise((resolve,reject)=>{let s=document.createElement('script');s.src='https://accounts.google.com/gsi/client';s.onload=resolve;s.onerror=()=>reject(Error('Google 登入服務無法連線'));document.head.append(s)})}
+async function loadGoogleLogin(){if(!globalThis.google?.accounts){await new Promise((resolve,reject)=>{let s=document.createElement('script');s.src='https://accounts.google.com/gsi/client';s.onload=resolve;s.onerror=()=>reject(Error('Google 登入服務無法連線'));document.head.append(s)})}}
+let reviewToken='', reviewExpiry=0;
+function reviewSignedIn(){return !!reviewToken && Date.now()<reviewExpiry}
+async function loginReviewer(){
+ const id=$('client').value.trim();
+ if(!id.endsWith('.apps.googleusercontent.com')){reviewMessage='請先在「執行設定」填入 Google OAuth 用戶端 ID';render();return}
+ localStorage.setItem('alz.client',id);
+ await loadGoogleLogin();
+ google.accounts.oauth2.initTokenClient({
+   client_id:id,scope:'openid email',include_granted_scopes:false,
+   error_callback:()=>{reviewMessage='登入未完成，請再試一次';render()},
+   callback:async result=>{
+     if(!result.access_token){reviewMessage='Google 登入未完成';render();return}
+     reviewToken=result.access_token;reviewExpiry=Date.now()+Number(result.expires_in)*1000-30000;
+     reviewDelay=0;reviewFailures=0;reviewMessage='已登入';render();await nextReview();
+   }
+ }).requestAccessToken({prompt:'select_account'});
+}
+$('reviewLogin').onclick=()=>loginReviewer().catch(e=>{reviewMessage=e.message;render()});
+async function login(silent=false){let id=$('client').value.trim();if(!id.endsWith('.apps.googleusercontent.com'))throw Error('請輸入有效的 Google OAuth 用戶端 ID');localStorage.setItem('alz.client',id);await loadGoogleLogin();
  google.accounts.oauth2.initTokenClient({client_id:id,scope:'https://www.googleapis.com/auth/colaboratory https://www.googleapis.com/auth/colaboratory.readonly',error_callback:()=>{$('cloud').textContent='請按登入 Google 重新授權'},callback:async r=>{if(!r.access_token){$('cloud').textContent='Google 授權：'+(r.error||'未完成');return}token=r.access_token;expiry=Date.now()+Number(r.expires_in)*1000-30000;await probe();}}).requestAccessToken({prompt:silent?'none':''})}
 $('login').onclick=safe(()=>login());$('probe').onclick=safe(probe);$('runtime').onchange=safe(async()=>{localStorage.setItem('alz.runtime',$('runtime').value);if(local)await sendCloud()});$('pause').onclick=safe(()=>work(false,true));$('scan').onclick=safe(()=>work(true));$('filter').oninput=()=>{limit=12;render()};$('more').onclick=()=>{limit+=25;render()};$('download').onclick=()=>{let u=URL.createObjectURL(new Blob(['\ufeff'+Research.report(state)],{type:'text/markdown;charset=utf-8'}));let a=document.createElement('a');a.href=u;a.download='阿茲海默症研究進度-'+new Date().toISOString().slice(0,10)+'.md';a.click();setTimeout(()=>URL.revokeObjectURL(u),2000)};
 $('origin').textContent='授權來源 '+location.origin;$('client').value=localStorage.getItem('alz.client')||'';$('cloud').textContent='Colab 尚未授權 · 本機 CPU 可用';
