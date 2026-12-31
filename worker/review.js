@@ -19,7 +19,11 @@ const categories = ['治療介入試驗', '影像或診斷研究', '次級或延
       JSON.stringify({pmid:paper.id,title,passages:passages.map((text,i)=>({id:i+1,text}))})
     ].join('\n');
     const res = await fetch('https://generativelanguage.googleapis.com/v1beta/models/'+env.GEMINI_MODEL+':generateContent', {method:'POST', headers:{'Content-Type':'application/json','x-goog-api-key':env.GEMINI_API_KEY},body:JSON.stringify({contents:[{parts:[{text:prompt}]}],generationConfig:{responseMimeType:'application/json',temperature:0}}),signal:AbortSignal.timeout(65000)});
-    if (!res.ok) { const details=await res.json().catch(()=>({})); throw Error('Gemini HTTP '+res.status+' '+(details.error?.status||'')); }
+    if (!res.ok) {
+      const details = await res.json().catch(() => ({}));
+      const message = String(details.error?.message || '').replaceAll(env.GEMINI_API_KEY, '[redacted]').slice(0, 600);
+      throw Error(['Gemini HTTP', res.status, details.error?.status, message].filter(Boolean).join(' '));
+    }
     const reply = await res.json();
     const result = JSON.parse(reply.candidates?.[0]?.content?.parts?.[0]?.text || '{}');
     if (result.pmid !== paper.id || !categories.includes(result.category) || typeof result.note !== 'string' || !result.note.trim()) throw Error('Gemini 結果格式未通過核對');
