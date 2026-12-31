@@ -18,7 +18,17 @@ const categories = ['治療介入試驗', '影像或診斷研究', '次級或延
       'note 用繁體中文一句解釋分類；passageId 填寫支持分類的原文段落編號（整數，從 1 起算）；證據不足可填 0。資料不足時選證據不足。不推論未報告療效。',
       JSON.stringify({pmid:paper.id,title,passages:passages.map((text,i)=>({id:i+1,text}))})
     ].join('\n');
-    const res = await fetch('https://generativelanguage.googleapis.com/v1beta/models/'+env.GEMINI_MODEL+':generateContent', {method:'POST', headers:{'Content-Type':'application/json','x-goog-api-key':env.GEMINI_API_KEY},body:JSON.stringify({contents:[{parts:[{text:prompt}]}],generationConfig:{responseMimeType:'application/json',temperature:0}}),signal:AbortSignal.timeout(65000)});
+    const responseSchema = {
+      type: 'OBJECT',
+      properties: {
+        pmid: {type:'STRING', enum:[paper.id]},
+        category: {type:'STRING', enum:categories},
+        note: {type:'STRING'},
+        passageId: {type:'INTEGER', minimum:0, maximum:passages.length}
+      },
+      required: ['pmid','category','note','passageId']
+    };
+    const res = await fetch('https://generativelanguage.googleapis.com/v1beta/models/'+env.GEMINI_MODEL+':generateContent', {method:'POST', headers:{'Content-Type':'application/json','x-goog-api-key':env.GEMINI_API_KEY},body:JSON.stringify({contents:[{parts:[{text:prompt}]}],generationConfig:{responseSchema,responseMimeType:'application/json',temperature:0}}),signal:AbortSignal.timeout(65000)});
     if (!res.ok) {
       const details = await res.json().catch(() => ({}));
       const message = String(details.error?.message || '').replaceAll(env.GEMINI_API_KEY, '[redacted]').slice(0, 600);
@@ -26,7 +36,9 @@ const categories = ['治療介入試驗', '影像或診斷研究', '次級或延
     }
     const reply = await res.json();
     const result = JSON.parse(reply.candidates?.[0]?.content?.parts?.[0]?.text || '{}');
-    if (result.pmid !== paper.id || !categories.includes(result.category) || typeof result.note !== 'string' || !result.note.trim()) throw Error('Gemini 結果格式未通過核對');
+    if (result.pmid !== paper.id) throw Error('Gemini 回傳的 PMID 不符');
+    if (!categories.includes(result.category)) throw Error('Gemini 回傳的研究分類無效');
+    if (typeof result.note !== 'string' || !result.note.trim()) throw Error('Gemini 未提供分類理由');
     const index = result.passageId;
     if (!Number.isInteger(index) || index < (result.category === '證據不足' ? 0 : 1) || index > passages.length) throw Error('Gemini 段落編號無效');
     const quote = index ? passages[index-1] : '';
