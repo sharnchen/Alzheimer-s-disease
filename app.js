@@ -68,7 +68,7 @@ async function loginReviewer(){
    client_id:id,scope:'openid email',include_granted_scopes:false,
    error_callback:()=>{reviewMessage='登入未完成，請再試一次';render()},
    callback:async result=>{
-     if(!result.access_token){reviewMessage='Google 登入未完成';render();return}
+     if(!result.access_token){reviewMessage='Google 登入未完成：'+(result.error_description||result.error||'未取得授權');render();return}
      reviewToken=result.access_token;reviewExpiry=Date.now()+Number(result.expires_in)*1000-30000;
      reviewDelay=0;reviewFailures=0;reviewMessage='已登入';render();await nextReview();
    }
@@ -76,8 +76,9 @@ async function loginReviewer(){
 }
 $('reviewLogin').onclick=()=>loginReviewer().catch(e=>{reviewMessage=e.message;render()});
 async function login(silent=false){let id=$('client').value.trim();if(!id.endsWith('.apps.googleusercontent.com'))throw Error('請輸入有效的 Google OAuth 用戶端 ID');localStorage.setItem('alz.client',id);await loadGoogleLogin();
- google.accounts.oauth2.initTokenClient({client_id:id,scope:'https://www.googleapis.com/auth/colaboratory https://www.googleapis.com/auth/colaboratory.readonly',error_callback:()=>{$('cloud').textContent='請按登入 Google 重新授權'},callback:async r=>{if(!r.access_token){$('cloud').textContent='Google 授權：'+(r.error||'未完成');return}token=r.access_token;expiry=Date.now()+Number(r.expires_in)*1000-30000;await probe();}}).requestAccessToken({prompt:silent?'none':''})}
+ google.accounts.oauth2.initTokenClient({client_id:id,scope:'https://www.googleapis.com/auth/colaboratory https://www.googleapis.com/auth/colaboratory.readonly',error_callback:()=>{$('cloud').textContent='請按登入 Google 重新授權'},callback:async r=>{if(!r.access_token){$('cloud').textContent='Google 授權：'+(r.error||'未完成');return}localStorage.setItem('alz.colab.authorizedClient',id);token=r.access_token;expiry=Date.now()+Number(r.expires_in)*1000-30000;await probe();}}).requestAccessToken({prompt:silent?'none':''})}
+$('client').addEventListener('change',()=>localStorage.setItem('alz.client',$('client').value.trim()));
 $('login').onclick=safe(()=>login());$('probe').onclick=safe(probe);$('runtime').onchange=safe(async()=>{localStorage.setItem('alz.runtime',$('runtime').value);if(local)await sendCloud()});$('pause').onclick=safe(()=>work(false,true));$('scan').onclick=safe(()=>work(true));$('filter').oninput=()=>{limit=12;render()};$('more').onclick=()=>{limit+=25;render()};$('download').onclick=()=>{let u=URL.createObjectURL(new Blob(['\ufeff'+Research.report(state)],{type:'text/markdown;charset=utf-8'}));let a=document.createElement('a');a.href=u;a.download='阿茲海默症研究進度-'+new Date().toISOString().slice(0,10)+'.md';a.click();setTimeout(()=>URL.revokeObjectURL(u),2000)};
 $('origin').textContent='授權來源 '+location.origin;$('client').value=localStorage.getItem('alz.client')||'';$('cloud').textContent='Colab 尚未授權 · 本機 CPU 可用';
-async function boot(){state=local?await api('state'):read();render();if(local)document.querySelector('footer').hidden=true;if(!local&&'serviceWorker' in navigator)navigator.serviceWorker.register('./sw.js').catch(e=>{notice='離線快取未完成：'+e.message;render()});if(navigator.onLine&&$('client').value)safe(()=>login(true))();await work();safe(nextReview)();setInterval(safe(nextReview),15000);setInterval(safe(()=>work()),5000);setInterval(safe(probe),60000)}
+async function boot(){state=local?await api('state'):read();render();if(local)document.querySelector('footer').hidden=true;if(!local&&'serviceWorker' in navigator)navigator.serviceWorker.register('./sw.js').catch(e=>{notice='離線快取未完成：'+e.message;render()});if(navigator.onLine&&$('client').value&&localStorage.getItem('alz.colab.authorizedClient')===$('client').value)safe(()=>login(true))();await work();safe(nextReview)();setInterval(safe(nextReview),15000);setInterval(safe(()=>work()),5000);setInterval(safe(probe),60000)}
 window.addEventListener('online',safe(async()=>{retry=0;await probe();await work()}));window.addEventListener('offline',render);safe(boot)();

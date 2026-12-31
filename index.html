@@ -5,7 +5,7 @@ nav{display:flex;flex-wrap:wrap;gap:4px;border-bottom:1px solid #acc4c4;padding:
 <header><b>記憶研究室</b><span class="signal" id="network"></span></header><main><h1>阿茲海默症研究工作站</h1><p class="muted">追蹤臨床試驗文獻、整理研究方向，從上次紀錄接續工作。</p>
 <nav aria-label="研究工作站頁面"><a href="#/overview">進度總覽</a><a href="#/papers">文獻索引</a><a href="#/review">Gemini 複核</a><a href="#/report">研究報告</a><a href="#/settings">執行設定</a></nav><div data-page="overview"><section><h2>目前研究進度</h2><div class="metrics"><div class="metric">收錄文獻<b id="total"></b></div><div class="metric">已分類<b id="done"></b></div><div class="metric">待處理<b id="pending"></b></div></div><progress id="bar"></progress><p id="welcome" role="status"></p><button id="pause"></button><button id="scan">立即檢索文獻</button><a class="btn" href="#/report">查看研究報告</a></section>
 <section><h2>研究方向</h2><div id="topics"></div></section></div><div data-page="review" hidden><section><h2>Gemini 摘要複核</h2><button id="reviewLogin">登入研究管理帳號並開始複核</button><p id="reviewStatus" role="status"></p><div id="reviewResults"></div></section></div><div data-page="settings" hidden><section><h2>執行環境</h2><div id="mode"></div><p id="cloud"></p><span id="msg" role="status"></span></section>
-<details><summary>Colab 連線設定</summary><p>使用 Google OAuth 網頁應用程式用戶端 ID，並將本站來源加入授權 JavaScript 來源。選定已有的 Runtime 後，待處理批次可交給專屬研究 Session。</p><label>Google OAuth 用戶端 ID<input id="client" placeholder="…apps.googleusercontent.com"></label><button id="login">登入 Google 並檢查</button><button id="probe">重新檢查</button><label>運算位置<select id="runtime"><option value="">本機 CPU</option></select></label><small id="origin"></small></details>
+<label>Google OAuth 用戶端 ID<input id="client" placeholder="…apps.googleusercontent.com"></label><p><a href="#/review">前往 Gemini 複核並登入研究管理帳號</a></p><details><summary>Colab 連線設定</summary><button id="login">授權並檢查 Colab</button><button id="probe">重新檢查</button><label>運算位置<select id="runtime"><option value="">本機 CPU</option></select></label><small id="origin"></small></details>
 </div><div data-page="papers" hidden><section><h2>文獻索引</h2><div class="toolbar"><input id="filter" aria-label="篩選文獻" placeholder="搜尋題名、PMID 或研究方向"></div><div id="papers"></div><button id="more">顯示更多</button></section></div><div data-page="report" hidden><section><h2>研究報告與最近活動</h2><button id="download">匯出進度報告</button><pre id="report"></pre></section></div><footer data-page="settings" hidden><a class="btn" href="Alzheimer-Research-Offline.zip" download>下載離線背景執行版</a></footer></main><script src="engine.js?v=pages1"></script><script src="colab.js"></script><script src="gemini-review.js?v=research2"></script><script>
 function showPage(){
  const links=Array.from(document.querySelectorAll('nav a'));
@@ -17,4 +17,4 @@ function showPage(){
  if(typeof render==='function')render();
 }
 showPage();window.addEventListener('hashchange',showPage);
-</script><script src="app.js?v=research2"></script></html>
+</script><script src="app.js?v=research3"></script></html>
