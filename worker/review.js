@@ -50,7 +50,16 @@ export default {
      if(!user.email_verified||user.email!==env.REVIEW_OWNER)return send({error:'僅限研究管理帳號送審'},403);
      const body=await request.json().catch(()=>null);
      if(typeof body?.pmid!=='string'||!/^\d{1,9}$/.test(body.pmid))return send({error:'PMID 格式錯誤'},400);
-     return send(await review({id:body.pmid},env));
+     const trace = crypto.randomUUID();
+     const fields = {trace, pmid:body.pmid, ingress:request.cf?.colo || 'unknown', model:env.GEMINI_MODEL};
+     try {
+       const evidence = await review({id:body.pmid},env);
+       console.log({...fields, outcome:evidence.status});
+       return send(evidence);
+     } catch (error) {
+       console.warn({...fields, outcome:'failed', reason:error.message});
+       return send({error:error.message+'（追蹤碼 '+trace+'）'},502);
+     }
    } catch(e){return send({error:e.message},502)}
  }
 };
