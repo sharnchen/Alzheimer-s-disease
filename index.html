@@ -21,7 +21,7 @@ nav{display:flex;flex-wrap:wrap;gap:4px;border-bottom:1px solid #acc4c4;padding:
 <h3>如何納入本站報告</h3><p>自動檢索涵蓋針灸、電針、艾灸及中醫藥等關鍵詞。命中的文獻先列入候選，再依摘要核對研究設計。判讀時須區分已確診阿茲海默症與一般輕度認知障礙，也須區分已完成的試驗與僅公布設計的試驗計畫。</p></section></div><div data-page="mainland" hidden><section><h2>中國大陸的人體研究成果</h2><p>兩項多中心研究分別回答：發病前多久能觀察到大腦變化？接受治療後，患者的認知量表是否有改善？</p>
 <h3>發病前的變化｜中國認知與老化研究（2024）</h3><p>研究者將後來確診的 648 人與維持認知正常的 648 人配對，中位追蹤 19.9 年。兩組的腦脊髓液 Aβ42 約在確診前 18 年出現差異，磷酸化 tau 181 約在前 11 年，海馬迴體積約在前 8 年，認知表現約在前 6 年。這些估計描述群體軌跡，單次檢測無法據此預告個人何時發病。<a href="https://pubmed.ncbi.nlm.nih.gov/38381674/">原始論文（PMID 38381674）</a></p>
 <h3>藥物治療｜甘露特鈉 GV-971 第三期試驗（2021）</h3><p>中國大陸的多中心雙盲試驗將 818 名輕至中度患者隨機分組。36 週後，認知量表 ADAS-Cog12 相對基線的變化，治療組比安慰劑組低 2.15 分（95% 信賴區間 −3.07 至 −1.23；分數較低代表表現較好）。兩組治療期間出現不良事件的比例分別為 73.9% 和 75.4%。追蹤期只有 36 週，長期生活功能與病程仍需其他證據。<a href="https://pubmed.ncbi.nlm.nih.gov/33731209/">原始論文（PMID 33731209）</a></p>
-<p>針灸及中藥複方的人體試驗另見<a href="#/tcm">中醫研究</a>。</p></section></div><div data-page="papers" hidden><section><h2>文獻索引</h2><div class="toolbar"><input id="filter" aria-label="篩選文獻" placeholder="搜尋題名、PMID 或研究方向"></div><div id="papers"></div><button id="more">顯示更多</button></section></div><div data-page="report" hidden><section><h2>研究報告與最近活動</h2><button id="download">匯出進度報告</button><pre id="report"></pre></section></div><footer data-page="settings" hidden></footer></main><script src="engine.js?v=tcm1"></script><script src="colab.js?v=tcm1"></script><script src="gemini-review.js?v=research2"></script><script>
+<p>針灸及中藥複方的人體試驗另見<a href="#/tcm">中醫研究</a>。</p></section></div><div data-page="papers" hidden><section><h2>文獻索引</h2><div class="toolbar"><input id="filter" aria-label="篩選文獻" placeholder="搜尋題名、PMID 或研究方向"></div><div id="papers"></div><button id="more">顯示更多</button></section></div><div data-page="report" hidden><section><h2>研究報告與最近活動</h2><button id="download">匯出進度報告</button><p id="backgroundScan" role="status"></p><h3>研究設計與證據比較</h3><label>研究方向 <select id="compareTrack"><option value="">全部</option></select></label><p>量表名稱表示摘要曾提及該指標。臨床療效仍需核對分組、時間點與組間差異。</p><div style="overflow-x:auto"><table><thead><tr><th>來源</th><th>研究設計</th><th>觀察指標</th><th>摘要依據</th></tr></thead><tbody id="comparison"></tbody></table></div><pre id="report"></pre></section></div><footer data-page="settings" hidden></footer></main><script src="engine.js?v=auto1"></script><script src="colab.js?v=tcm1"></script><script src="gemini-review.js?v=research2"></script><script>
 function showPage(){
  const links=Array.from(document.querySelectorAll('nav a'));
  const active=links.find(link=>link.hash===location.hash)||links[0];
@@ -32,4 +32,4 @@ function showPage(){
  if(typeof render==='function')render();
 }
 showPage();window.addEventListener('hashchange',showPage);
-</script><script src="app.js?v=tcm1"></script></html>
+</script><script src="app.js?v=auto1"></script></html>

@@ -30,7 +30,21 @@ async function importLegacy(){
  await save();if(localStorage.getItem(K)===raw)localStorage.removeItem(K);
 }
 let reviewDelay = 0, reviewFailures = 0, reviewMessage = '';
-function render(){ $('reviewLogin').hidden=local||reviewSignedIn();if(local&&state.colabStatus&&!token)$('cloud').textContent=state.colabStatus;const done=state.papers.filter(p=>p.reviewed);
+function comparison(){
+ if(location.hash!=='#/report')return;
+ const scan=state.backgroundScan;
+ $('backgroundScan').textContent=scan?'最近背景檢索 '+new Date(scan.at).toLocaleString()+' · '+scan.source+' · 命中 '+scan.hits+' 筆，本次讀取 '+scan.fetched+' 筆，新增 '+scan.added+' 篇。':'等待首筆背景檢索紀錄。';
+ const select=$('compareTrack');
+ if(select.options.length===1)for(const track of Research.tracks)select.add(new Option(track,track));
+ select.onchange=comparison;
+ const rows=state.papers.filter(p=>p.evidence&&(!select.value||p.track===select.value)).map(p=>{
+   const row=document.createElement('tr'),link=document.createElement('a');
+   link.href='https://pubmed.ncbi.nlm.nih.gov/'+p.id+'/';link.textContent=p.title+'（'+p.year+'）';row.insertCell().append(link);
+   for(const value of [p.evidence.category,[...new Set([p.endpoint,...(p.signals||[])].filter(Boolean))].join('、')||'尚未擷取',p.evidence.quote||'缺少可引用原句'])row.insertCell().textContent=value;
+   return row;
+ });$('comparison').replaceChildren(...rows);
+}
+function render(){ comparison(); $('reviewLogin').hidden=local||reviewSignedIn();if(local&&state.colabStatus&&!token)$('cloud').textContent=state.colabStatus;const done=state.papers.filter(p=>p.reviewed);
  const counts = Research.reviewCounts(state);
  $('reviewStatus').textContent = '已複核 '+counts.done+' 篇 · 證據不足 '+counts.insufficient+' 篇 · 等待複核 '+counts.pending+' 篇。'+(local?'線上研究站可自動複核。':reviewMessage);
  if(location.hash==='#/review'){
@@ -53,7 +67,7 @@ async function work(force=false,flip=false){
  const run=async()=>{state=await read();if(!reviewSignedIn()){if(localStorage.getItem(K))reviewMessage='此裝置有舊進度，請登入一次以匯入 D1';if(flip||force)notice='請登入研究管理帳號以更新 D1';return}await importLegacy();if(Research.addTcmScope(state))await save();if(flip){state.paused=!state.paused;await save()}if(state.paused)return;
  const batch=state.papers.filter(p=>!p.reviewed).slice(0,25);
  if(batch.length){let rows,runner='本機 CPU';const rt=localStorage.getItem('alz.runtime');if(token&&expiry>Date.now()&&info?.names.includes(rt)){try{rows=await Colab.classify(token,rt,batch);runner='Colab'}catch(e){notice='Colab：'+e.message+'，本次改用本機。'}}rows??=batch.map(Research.analyze);const map=new Map(rows.map(p=>[p.id,p]));state.papers=state.papers.map(p=>map.get(p.id)||p);Research.log(state,runner+' 完成 '+batch.length+' 篇題名分類');await save();render()}
- if(navigator.onLine&&(force||Date.now()>Math.max(retry,state.last+6*3600000))){try{await Research.collect(state);notice=''}catch(e){retry=Date.now()+300000;Research.log(state,'檢索等待重試：'+e.message)}await save()}};
+ if(navigator.onLine&&(force)){try{await Research.collect(state);notice=''}catch(e){retry=Date.now()+300000;Research.log(state,'檢索等待重試：'+e.message)}await save()}};
  try{if(navigator.locks)await navigator.locks.request(K,run);else await run()}finally{busy=false;render()}}
 async function nextReview(){
  if(!reviewSignedIn() || local || !navigator.onLine || Date.now()<reviewDelay || !navigator.locks)return;

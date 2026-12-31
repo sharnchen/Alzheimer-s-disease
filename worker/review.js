@@ -1,3 +1,4 @@
+import '../engine.js';
 const categories = ['治療介入試驗', '影像或診斷研究', '次級或延伸分析', '試驗計畫', '其他研究', '證據不足'];
   async function review(paper, env) {
     if (!/^\d+$/.test(paper.id)) throw Error('PMID 格式錯誤');
@@ -45,7 +46,52 @@ const categories = ['治療介入試驗', '影像或診斷研究', '次級或延
     return {status:result.category === '證據不足' ? 'insufficient':'done',provider:'Gemini', category:result.category,note:result.note.slice(0,500),quote,at:Date.now()};
   }
 
+
+async function readSnapshot(env){
+ const {results}=await env.DB.prepare('SELECT version,data FROM research_version CROSS JOIN research_parts ORDER BY part').all();
+ return {version:results[0].version,state:JSON.parse(results.map(r=>r.data).join(''))};
+}
+async function writeSnapshot(env,state,expected){
+       const data=JSON.stringify(state), version=crypto.randomUUID(), db=env.DB;
+       const statements=[db.prepare('UPDATE research_version SET version=? WHERE id=1 AND version=?').bind(version,expected),
+         db.prepare('DELETE FROM research_parts WHERE EXISTS (SELECT 1 FROM research_version WHERE version=?)').bind(version)];
+       const chunks=data.match(/[\s\S]{1,12000}/gu);
+       for(const [i,chunk] of chunks.entries())statements.push(db.prepare('INSERT INTO research_parts(part,data) SELECT ?,? WHERE EXISTS (SELECT 1 FROM research_version WHERE version=?)').bind(i,chunk,version));
+       const [change]=await db.batch(statements);
+
+ return change.meta.changes?version:null;
+}
+async function runResearch(env){
+ const {state,version}=await readSnapshot(env);
+ if(state.paused)return;
+ const now=Date.now();
+ Research.addTcmScope(state);
+ if((!state.backgroundScan || now-state.last>=21600000) && now>=(state.scanRetry||0)){
+   try{await Research.collect(state);state.backgroundScan=state.lastSearch;delete state.scanRetry}
+   catch(err){state.scanRetry=now+1800000;Research.log(state,'背景檢索失敗：'+err.message)}
+ }
+ state.papers=state.papers.map(p=>p.reviewed?p:Research.analyze(p));
+ const paper=state.papers.find(p=>!p.evidence&&!(p.reviewAfter>now));
+ const lease=now+180000;
+ if(paper)paper.reviewAfter=lease;
+ if(!paper && state.backgroundTick && state.last===state.backgroundTick.last && !state.scanRetry && state.papers.length===state.backgroundTick.count)return;
+ state.backgroundTick={at:now,last:state.last,count:state.papers.length};
+ if(!await writeSnapshot(env,state,version)||!paper)return;
+ let evidence,error;
+ try{evidence=await review(paper,env)}catch(err){error=err.message}
+ for(let i=0;i<4;i++){
+   const latest=await readSnapshot(env);
+   const p=latest.state.papers.find(p=>p.id===paper.id);
+   if(!p||p.evidence||p.reviewAfter!==lease)return;
+   if(evidence){p.evidence=evidence;delete p.reviewAfter;delete p.failures}
+   else{p.failures=(p.failures||0)+1;p.reviewAfter=Date.now()+Math.min(86400000,600000*2**Math.min(7,p.failures-1))}
+   Research.log(latest.state,'背景摘要複核 PMID '+p.id+'：'+(error||evidence.category));
+   if(await writeSnapshot(env,latest.state,latest.version))return;
+ }
+}
+
 export default {
+ async scheduled(event,env,ctx){ctx.waitUntil(runResearch(env))},
  async fetch(request,env) {
    const origin='https://sharnchen.github.io';
    const headers={'Access-Control-Allow-Origin':origin,'Access-Control-Allow-Methods':'GET, POST, OPTIONS','Access-Control-Allow-Headers':'Authorization, Content-Type','Cache-Control':'no-store'};
@@ -69,13 +115,8 @@ export default {
      if(path==='/state'){
        const state=body?.state;
        if(!Array.isArray(state?.papers)||!Array.isArray(state.events)||typeof body.version!=='string')return send({error:'研究資料格式錯誤'},400);
-       const data=JSON.stringify(state), version=crypto.randomUUID(), db=env.DB;
-       const statements=[db.prepare('UPDATE research_version SET version=? WHERE id=1 AND version=?').bind(version,body.version),
-         db.prepare('DELETE FROM research_parts WHERE EXISTS (SELECT 1 FROM research_version WHERE version=?)').bind(version)];
-       const chunks=data.match(/[\s\S]{1,12000}/gu);
-       for(const [i,chunk] of chunks.entries())statements.push(db.prepare('INSERT INTO research_parts(part,data) SELECT ?,? WHERE EXISTS (SELECT 1 FROM research_version WHERE version=?)').bind(i,chunk,version));
-       const [change]=await db.batch(statements);
-       return change.meta.changes?send({version}):send({error:'另一裝置已更新，重新同步中'},409);
+       const version=await writeSnapshot(env,state,body.version);
+       return version?send({version}):send({error:'另一裝置已更新，重新同步中'},409);
      }
      if(typeof body?.pmid!=='string'||!/^\d{1,9}$/.test(body.pmid))return send({error:'PMID 格式錯誤'},400);
      const trace = crypto.randomUUID();
